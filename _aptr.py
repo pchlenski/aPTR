@@ -94,7 +94,7 @@ def get_args():
     parser.add_argument(
         "--noclip",
         action="store_true",
-        help="Don't clip PTR to [1, 2]",
+        help="Don't clip log-PTR to [0, 1] (i.e. PTR to [1, e])",
     )
     return parser.parse_args()
 
@@ -171,9 +171,9 @@ def run_aptr():
     pickle.dump(solver, open(f"{outdir}/solver.pkl", "wb"))
     print(f"Genomes: {solver.genome_ids}")
 
-    solver.train(lr=0.1, tolerance=1e-6, clip=True, alpha1=args.l1, alpha2=args.l2, model_bias=args.model_bias)
+    solver.train(lr=0.1, tolerance=1e-6, clip=not args.noclip, alpha1=args.l1, alpha2=args.l2, model_bias=args.model_bias)
     inferred_ptrs = pd.DataFrame(
-        data=solver.R_hat.exp2().detach().numpy(), index=solver.genome_ids, columns=solver.sample_ids
+        data=solver.R_hat.exp().detach().numpy(), index=solver.genome_ids, columns=solver.sample_ids
     )
     inferred_abundances = pd.DataFrame(
         data=solver.A_hat.detach().numpy(), index=solver.genome_ids, columns=solver.sample_ids
@@ -181,10 +181,12 @@ def run_aptr():
     inferred_bias = pd.Series(data=solver.bias.detach().numpy(), index=solver.md5s)
 
     # Figure out how many reads each estimate got
-    unconvolved_coverages = solver.dists @ solver.A_hat * torch.exp2(1 - solver.dists @ solver.R_hat)
-    unconvolved_coverages_normed = unconvolved_coverages / unconvolved_coverages.sum(axis=0)
-    raw_reads = unconvolved_coverages_normed.detach().numpy() * solver.otu_table.sum(axis=0).values
-    reads_per_genome = np.linalg.pinv(solver.members) @ raw_reads
+    # Expected reads per 16S copy under the fitted model (same terms as TorchSolver.forward)
+    copy_bias = solver.gene_to_seq.T @ solver.bias  # per-copy amplification bias (G,)
+    copy_coverages = copy_bias[:, None] * (solver.members @ solver.A_hat) * torch.exp(-solver.dists @ solver.R_hat)
+    copy_coverages_normed = copy_coverages / copy_coverages.sum(axis=0)
+    raw_reads = copy_coverages_normed.detach().numpy() * solver.otu_table.sum(axis=0).values
+    reads_per_genome = solver.members.numpy().T @ raw_reads  # sum over each genome's copies
     n_reads_used = pd.DataFrame(data=reads_per_genome, index=solver.genome_ids, columns=solver.sample_ids)
 
     # Filter by cutoff
