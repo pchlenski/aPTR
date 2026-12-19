@@ -130,7 +130,13 @@ class TorchSolver(torch.nn.Module):
         verbose: bool = True,
         clip: bool = False,
     ) -> Tuple[np.ndarray, np.ndarray, List[float]]:
-        """Initialize and train with SGD + Adam"""
+        """Initialize and train with SGD + Adam.
+
+        tolerance: number of consecutive epochs without improvement in loss
+        before stopping early (a patience count, not a loss threshold).
+        """
+        if not isinstance(tolerance, (int, np.integer)) or tolerance < 0:
+            raise ValueError(f"tolerance must be a non-negative integer epoch count, got {tolerance!r}")
 
         # Initialize A_hat and R_hat
         if A_hat is None:

@@ -171,7 +171,7 @@ def run_aptr():
     pickle.dump(solver, open(f"{outdir}/solver.pkl", "wb"))
     print(f"Genomes: {solver.genome_ids}")
 
-    solver.train(lr=0.1, tolerance=1e-6, clip=not args.noclip, alpha1=args.l1, alpha2=args.l2, model_bias=args.model_bias)
+    solver.train(lr=0.1, tolerance=5, clip=not args.noclip, alpha1=args.l1, alpha2=args.l2, model_bias=args.model_bias)
     inferred_ptrs = pd.DataFrame(
         data=solver.R_hat.exp().detach().numpy(), index=solver.genome_ids, columns=solver.sample_ids
     )
